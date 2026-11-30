@@ -6,6 +6,13 @@ Historique des **versions publiées sur GitHub**, une entrée par
 tag/release — même convention que le [CHANGELOG.md de BookNojo](https://github.com/sergiodadi/BookNojo/blob/main/CHANGELOG.md)
 et le [CHANGELOG.md de MusicNojo](https://github.com/sergiodadi/MusicNojo/blob/main/CHANGELOG.md).
 
+## [v1.0.1] - 2026-11-30
+
+- Les dialogues natifs (sélecteurs de fichier, vérifications de version/
+  destination d'« Import Collection ») suivent maintenant la langue
+  EN/FR choisie dans l'interface, au lieu de toujours s'afficher en
+  anglais.
+
 ## [v1.0.0] - 2026-11-26
 
 **Première version stable** — VideoNojo sort de la bêta (les versions

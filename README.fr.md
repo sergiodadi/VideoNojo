@@ -85,12 +85,6 @@ Pour compiler depuis les sources plutôt que d'utiliser le `.dmg`, voir
 
 Voir [`CHANGELOG.fr.md`](CHANGELOG.fr.md).
 
-## À faire
-
-- Afficher les messages des alertes natives dans la bonne langue
-  (actuellement toujours en anglais, quelle que soit la langue
-  choisie dans l'interface).
-
 ## Licence
 
 [MIT](LICENSE).
