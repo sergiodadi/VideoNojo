@@ -398,6 +398,15 @@ function t(key, vars) {
   return text;
 }
 
+// Mirrors `lang` to the Rust side, so native dialogs it triggers on its
+// own (file pickers, error alerts from the native File menu) match the
+// toggle instead of being stuck in whichever language they were
+// originally written in. Fire-and-forget — same fix as BookNojo's/
+// MusicNojo's own `syncUiLangToRust`.
+function syncUiLangToRust() {
+  invoke("set_ui_lang", { lang }).catch(() => {});
+}
+
 function applyStaticLabels() {
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     el.textContent = t(el.dataset.i18n);
@@ -412,6 +421,7 @@ function applyStaticLabels() {
 function setLang(newLang) {
   lang = newLang;
   localStorage.setItem("videonojo_lang", lang);
+  syncUiLangToRust();
   applyStaticLabels();
   renderTabs();
   renderGroups();
@@ -1309,6 +1319,7 @@ function setPanel(next) {
 }
 
 async function boot() {
+  syncUiLangToRust();
   applyStaticLabels();
   setupResizablePanes();
 

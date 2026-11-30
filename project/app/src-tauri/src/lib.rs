@@ -33,6 +33,45 @@ fn refuse_if_movie_collector_running() -> Result<(), String> {
 /// at every future release** the same way.
 const DISPLAY_VERSION: &str = "1.0.0b7";
 
+/// Current UI language ("fr" or "en"), mirrored from the frontend's own
+/// toggle (`app/src/app.js`'s `videonojo_lang`, default "en") via
+/// `set_ui_lang`. Exists so native, Rust-triggered dialogs (file pickers,
+/// error alerts shown from native File-menu events) can match the app's
+/// language instead of being stuck in whatever language they were
+/// originally written in — same fix as BookNojo's/MusicNojo's own
+/// `UiLang`, applied here 30/11/2026. Defaults to "en", matching
+/// `app.js`'s own default, until the frontend's first call at boot.
+struct UiLang(std::sync::Mutex<String>);
+
+impl Default for UiLang {
+    fn default() -> Self {
+        Self(std::sync::Mutex::new("en".to_string()))
+    }
+}
+
+#[tauri::command]
+fn set_ui_lang(state: tauri::State<UiLang>, lang: String) {
+    if lang == "fr" || lang == "en" {
+        *state.0.lock().unwrap() = lang;
+    }
+}
+
+fn ui_lang(app: &tauri::AppHandle) -> String {
+    app.state::<UiLang>().0.lock().unwrap().clone()
+}
+
+/// Picks the French or English variant of a literal string written
+/// directly in this file, based on the current `UiLang`. Deliberately
+/// doesn't reach into the shared `video_collector_export` crate's own
+/// error messages (used by `vc_add`'s CLI too, with no language-toggle
+/// concept) — see `open_import_collection_dialog`'s pre-check for how
+/// the one shared-crate message that used to leak through (the
+/// "destination already exists" case) is now intercepted before it
+/// gets there. Mirrors BookNojo's/MusicNojo's own `tr`.
+fn tr(lang: &str, fr: &str, en: &str) -> String {
+    if lang == "en" { en.to_string() } else { fr.to_string() }
+}
+
 /// The app's HTML shell has no build step to burn a version string
 /// into it, so the frontend asks for it over IPC instead.
 #[tauri::command]
@@ -151,9 +190,14 @@ fn grant_asset_scope_for_collection<R: tauri::Runtime>(app: &impl tauri::Manager
 /// exists yet — shown every time, not just when it's actually empty.
 #[tauri::command]
 fn pick_collection(app: tauri::AppHandle) {
+    let lang = ui_lang(&app);
     app.dialog()
         .file()
-        .set_title("Open a VideoNojo collection (.vnj) — no .vnj yet? Use File > Import Collection… first")
+        .set_title(tr(
+            &lang,
+            "Ouvrir une collection VideoNojo (.vnj) — pas encore de .vnj ? Utilisez d'abord File > Import Collection…",
+            "Open a VideoNojo collection (.vnj) — no .vnj yet? Use File > Import Collection… first",
+        ))
         .add_filter("VideoNojo collection", &["vnj"])
         .pick_file(move |file| {
             let Some(file) = file else { return };
@@ -196,9 +240,14 @@ fn show_error_dialog(app: &tauri::AppHandle, title: &str, message: impl Into<Str
 /// is a one-shot copy, never a live link.
 fn open_import_collection_dialog(app: &tauri::AppHandle) {
     let app_handle = app.clone();
+    let lang = ui_lang(app);
     app.dialog()
         .file()
-        .set_title("Import a Movie Collector collection (.mvcp)")
+        .set_title(tr(
+            &lang,
+            "Importer une collection Movie Collector (.mvcp)",
+            "Import a Movie Collector collection (.mvcp)",
+        ))
         .add_filter("Movie Collector collection", &["mvcp"])
         .pick_file(move |file| {
             let Some(path) = file else { return };
@@ -209,11 +258,19 @@ fn open_import_collection_dialog(app: &tauri::AppHandle) {
                 Some(version) => {
                     show_error_dialog(
                         &app_handle,
-                        "Unsupported version",
-                        format!(
-                            "This collection was created with Movie Collector {version}. \
-                             Only version {SUPPORTED_MVCP_VERSION} is supported for import \
-                             — import cancelled."
+                        &tr(&lang, "Version non prise en charge", "Unsupported version"),
+                        tr(
+                            &lang,
+                            &format!(
+                                "Cette collection a été créée avec Movie Collector {version}. \
+                                 Seule la version {SUPPORTED_MVCP_VERSION} est prise en charge \
+                                 pour l'import — import annulé."
+                            ),
+                            &format!(
+                                "This collection was created with Movie Collector {version}. \
+                                 Only version {SUPPORTED_MVCP_VERSION} is supported for import \
+                                 — import cancelled."
+                            ),
                         ),
                     );
                     return;
@@ -221,9 +278,14 @@ fn open_import_collection_dialog(app: &tauri::AppHandle) {
                 None => {
                     show_error_dialog(
                         &app_handle,
-                        "Version could not be verified",
-                        "Could not determine which Movie Collector version created this \
-                         collection — import cancelled as a precaution.",
+                        &tr(&lang, "Version non vérifiable", "Version could not be verified"),
+                        tr(
+                            &lang,
+                            "Impossible de déterminer la version de Movie Collector utilisée \
+                             pour cette collection — import annulé par précaution.",
+                            "Could not determine which Movie Collector version created this \
+                             collection — import cancelled as a precaution.",
+                        ),
                     );
                     return;
                 }
@@ -232,10 +294,49 @@ fn open_import_collection_dialog(app: &tauri::AppHandle) {
             let dest = match video_collector_export::default_vnj_destination(source) {
                 Ok(dest) => dest,
                 Err(e) => {
-                    show_error_dialog(&app_handle, "Import failed", format!("{e:#}"));
+                    show_error_dialog(
+                        &app_handle,
+                        &tr(&lang, "Import impossible", "Import failed"),
+                        format!("{e:#}"),
+                    );
                     return;
                 }
             };
+
+            // Pre-checked here, same as `vc_add import`'s CLI — the shared
+            // `import_collection_to` only has an English-only safety-net
+            // message for this case, with no notion of the frontend's
+            // language toggle. Checking first lets this dialog show the
+            // real bilingual explanation instead. Mirrors BookNojo's/
+            // MusicNojo's own fix for the same gap.
+            if dest.exists() {
+                show_error_dialog(
+                    &app_handle,
+                    &tr(&lang, "Import impossible", "Import failed"),
+                    tr(
+                        &lang,
+                        &format!(
+                            "{} existe déjà — l'import ne sert qu'à amorcer une nouvelle base, \
+                             une seule fois, pour ne jamais en écraser une existante. Pour \
+                             refaire un import à cet emplacement : quittez VideoNojo, renommez \
+                             ou déplacez ce dossier, puis relancez File > Import Collection… \
+                             (ou, pour une collection distincte en plus de celle-ci, choisissez \
+                             un fichier source .mvcp portant un autre nom).",
+                            dest.display()
+                        ),
+                        &format!(
+                            "{} already exists — import only ever bootstraps a brand-new \
+                             database, once, never to overwrite an existing one. To re-import \
+                             at this location: quit VideoNojo, rename or move this folder, then \
+                             redo File > Import Collection… (or, for a separate collection \
+                             alongside this one, pick a source .mvcp file with a different \
+                             name).",
+                            dest.display()
+                        ),
+                    ),
+                );
+                return;
+            }
 
             match video_collector_export::import_collection_to(source, &dest) {
                 Ok(outcome) => {
@@ -248,7 +349,11 @@ fn open_import_collection_dialog(app: &tauri::AppHandle) {
                     );
                 }
                 Err(e) => {
-                    show_error_dialog(&app_handle, "Import failed", format!("{e:#}"));
+                    show_error_dialog(
+                        &app_handle,
+                        &tr(&lang, "Import impossible", "Import failed"),
+                        format!("{e:#}"),
+                    );
                 }
             }
         });
@@ -338,9 +443,10 @@ fn delete_movie(path: String, id: i64) -> Result<(), String> {
 /// (not the command's return value) since the picker is asynchronous.
 #[tauri::command]
 fn pick_and_set_cover(app: tauri::AppHandle, path: String, id: i64) {
+    let lang = ui_lang(&app);
     app.dialog()
         .file()
-        .set_title("Choose a cover image")
+        .set_title(tr(&lang, "Choisir une image de jaquette", "Choose a cover image"))
         .add_filter("Image", &["jpg", "jpeg", "png", "gif", "bmp"])
         .pick_file(move |file| {
             let Some(file) = file else { return };
@@ -367,9 +473,10 @@ fn pick_and_set_cover(app: tauri::AppHandle, path: String, id: i64) {
 /// cancelling the picker, which isn't an error.
 #[tauri::command]
 fn pick_cover_for_new_movie(app: tauri::AppHandle) {
+    let lang = ui_lang(&app);
     app.dialog()
         .file()
-        .set_title("Choose a cover image")
+        .set_title(tr(&lang, "Choisir une image de jaquette", "Choose a cover image"))
         .add_filter("Image", &["jpg", "jpeg", "png", "gif", "bmp"])
         .pick_file(move |file| {
             let Some(file) = file else { return };
@@ -507,6 +614,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(UiLang::default())
         .invoke_handler(tauri::generate_handler![
             app_version,
             list_movies,
@@ -518,7 +626,8 @@ pub fn run() {
             pick_and_set_cover,
             pick_cover_for_new_movie,
             search_movie_online,
-            download_online_cover
+            download_online_cover,
+            set_ui_lang
         ])
         .setup(|app| {
             let menu = build_menu(app.handle())?;
