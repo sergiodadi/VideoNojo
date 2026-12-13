@@ -6,6 +6,14 @@ History of **versions published on GitHub**, one entry per
 tag/release — same convention as [BookNojo's CHANGELOG.md](https://github.com/sergiodadi/BookNojo/blob/main/CHANGELOG.md)
 and [MusicNojo's CHANGELOG.md](https://github.com/sergiodadi/MusicNojo/blob/main/CHANGELOG.md).
 
+## [v1.0.2] - 2026-12-13
+
+- Fixed: the bundled sample collection shown on first launch (before you
+  open or import your own collection) relied on a path that only worked
+  on the machine the app was built on — anyone else installing the app
+  saw an error instead of the demo library. It's now packaged correctly
+  inside the app, so first launch always works.
+
 ## [v1.0.1] - 2026-11-30
 
 - Native dialogs (file pickers, the "Import Collection" version/

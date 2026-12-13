@@ -6,6 +6,16 @@ Historique des **versions publiées sur GitHub**, une entrée par
 tag/release — même convention que le [CHANGELOG.md de BookNojo](https://github.com/sergiodadi/BookNojo/blob/main/CHANGELOG.md)
 et le [CHANGELOG.md de MusicNojo](https://github.com/sergiodadi/MusicNojo/blob/main/CHANGELOG.md).
 
+## [v1.0.2] - 2026-12-13
+
+- Correction : la collection d'exemple affichée au premier lancement
+  (avant d'ouvrir ou d'importer votre propre collection) dépendait d'un
+  chemin qui ne fonctionnait que sur la machine où l'application avait
+  été compilée — toute autre personne l'installant voyait une erreur à
+  la place de la bibliothèque de démonstration. Elle est maintenant
+  correctement intégrée à l'application, le premier lancement
+  fonctionne donc toujours.
+
 ## [v1.0.1] - 2026-11-30
 
 - Les dialogues natifs (sélecteurs de fichier, vérifications de version/

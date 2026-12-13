@@ -31,7 +31,7 @@ fn refuse_if_movie_collector_running() -> Result<(), String> {
 /// before building a new release). Set to the v1.0.0b1 tag **before**
 /// building that release's `.dmg`, not after — **update this by hand
 /// at every future release** the same way.
-const DISPLAY_VERSION: &str = "1.0.1";
+const DISPLAY_VERSION: &str = "1.0.2";
 
 /// Current UI language ("fr" or "en"), mirrored from the frontend's own
 /// toggle (`app/src/app.js`'s `videonojo_lang`, default "en") via
@@ -103,17 +103,41 @@ fn mvcp_version(mvcp_dir: &Path) -> Option<String> {
     Some(version.trim().to_string())
 }
 
-/// Absolute path to the bundled fictional sample collection, used
-/// when the frontend hasn't opened a real one yet.
-fn sample_collection_path() -> std::path::PathBuf {
+/// Absolute path to the bundled fictional sample collection on the
+/// developer's own machine (`cargo tauri dev`, `cargo test`) — see
+/// `sample_collection_path` for why production code doesn't just use
+/// this directly.
+fn dev_sample_collection_path() -> std::path::PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample-collection/MyCollection.mvcp");
     dir.canonicalize().unwrap_or(dir)
 }
 
-fn resolve_collection_path(path: Option<String>) -> std::path::PathBuf {
+/// Absolute path to the bundled fictional sample collection, used when
+/// the frontend hasn't opened a real one yet. In the real, installed app
+/// this is a Tauri resource bundled alongside the binary (declared in
+/// `tauri.conf.json`'s `bundle.resources`), resolved at runtime via
+/// `BaseDirectory::Resource` — **not** a path baked in at compile time via
+/// `CARGO_MANIFEST_DIR`, which only ever resolved correctly on whichever
+/// machine built the `.dmg` (the bug this function used to have: found
+/// 13/12/2026, after VideoNojo had already been publicly distributed).
+/// Falls back to the dev-tree path when the resource isn't present
+/// (`cargo tauri dev` doesn't always copy resources, and unit tests have
+/// no real resource directory at all).
+fn sample_collection_path<R: tauri::Runtime>(app: &impl tauri::Manager<R>) -> std::path::PathBuf {
+    app.path()
+        .resolve("sample-collection/MyCollection.mvcp", tauri::path::BaseDirectory::Resource)
+        .ok()
+        .filter(|p| p.exists())
+        .unwrap_or_else(dev_sample_collection_path)
+}
+
+fn resolve_collection_path<R: tauri::Runtime>(
+    app: &impl tauri::Manager<R>,
+    path: Option<String>,
+) -> std::path::PathBuf {
     let resolved = path
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(sample_collection_path);
+        .unwrap_or_else(|| sample_collection_path(app));
     resolved.canonicalize().unwrap_or(resolved)
 }
 
@@ -141,7 +165,7 @@ fn list_movies_impl<R: tauri::Runtime>(
     app: &impl tauri::Manager<R>,
     path: Option<String>,
 ) -> Result<MoviesResponse, String> {
-    let path = resolve_collection_path(path);
+    let path = resolve_collection_path(app, path);
     let db_path = resolve_db_path(&path);
     grant_asset_scope_for_collection(app, &db_path);
 
@@ -660,7 +684,7 @@ mod tests {
         // The bundled sample-collection has no preferences.plist at
         // all — it's never run through this version check, which now
         // lives in open_import_collection_dialog only.
-        assert_eq!(mvcp_version(&sample_collection_path()), None);
+        assert_eq!(mvcp_version(&dev_sample_collection_path()), None);
     }
 
     /// `default_vnj_destination` reads the global `HOME` env var — any
